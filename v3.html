@@ -3988,6 +3988,17 @@ body{
   var tg = null;
   var TOKEN = new URLSearchParams(location.search).get('t') || '';
   var SESSION = '';
+  var SID = (function () {
+    try {
+      var v = localStorage.getItem('veil_sid');
+      if (v && /^[a-f0-9]{32}$/.test(v)) return v;
+      var a = new Uint8Array(16);
+      (window.crypto || window.msCrypto).getRandomValues(a);
+      var h = ''; for (var i = 0; i < a.length; i++) h += ('0' + a[i].toString(16)).slice(-2);
+      localStorage.setItem('veil_sid', h);
+      return h;
+    } catch (e) { return ''; }
+  })();
   var state = null;
   var picked = window.__PRE_PICK__ || null;
   var busy = false;
@@ -4221,12 +4232,13 @@ body{
     if (busy) return;
     busy = true;
     renderBar();
-    var body = { init_data: (tg && tg.initData) || '', token: SESSION || TOKEN, action: action };
+    var body = { init_data: (tg && tg.initData) || '', token: SESSION || TOKEN, sid: SID, action: action };
     for (var k in extra) body[k] = extra[k];
     call(body).then(function (j) {
       busy = false;
       if (!j || !j.ok) { toast((j && j.reason) || 'مش اتعمل، جرّب تاني', true); renderBar(); return; }
       if (j.session) SESSION = j.session;
+      if (j.sid) { SID = j.sid; try { localStorage.setItem('veil_sid', SID); } catch (e) {} }
       state = j.state || state;
       if (action === 'plan') toast('الطلب اتفتح');
       if (action === 'paid') toast('وصلنا إنك حوّلت');
@@ -4270,36 +4282,15 @@ body{
   function boot() {
     if (window.__PREVIEW_STATE__) { state = window.__PREVIEW_STATE__; render(); return; }
     tg = sdk();
-    if (TOKEN) { start(); return; }
-    var tries = 0;
-    (function waitInit() {
-      tg = sdk();
-      if (tg && tg.initData) { start(); return; }
-      if (++tries > 12) {
-        fail('افتح اللينك اللي وصلك من البوت',
-          'الصفحة دي بتتفتح من اللينك اللي بيبعتهولك البوت على تيليجرام، ومش بتشتغل من غيره.' + '\n' + diag(), true);
-        return;
-      }
-      setTimeout(waitInit, 200);
-    })();
+    start();
   }
 
   function start() {
     try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0E1013'); tg.setBackgroundColor && tg.setBackgroundColor('#0E1013'); } catch (e) {}
-    call({ init_data: (tg && tg.initData) || '', token: SESSION || TOKEN, action: 'state' }).then(function (j) {
-      if (!j || !j.ok) {
-        var why = (j && j.reason) || 'مش قادر أتحقق من حسابك.';
-        if (TOKEN || SESSION) {
-          fail('اللينك مش صالح', why + '\nاطلب لينك جديد من البوت.', false);
-          var b = $('failRetry');
-          b.hidden = false; b.textContent = 'افتح البوت';
-          b.onclick = function () { location.href = 'https://t.me/QynemaAiAssistantBot'; };
-        } else {
-          fail('مش قادر أتحقق من حسابك', why, true);
-        }
-        return;
-      }
+    call({ init_data: (tg && tg.initData) || '', token: SESSION || TOKEN, sid: SID, action: 'state' }).then(function (j) {
+      if (!j || !j.ok) { fail('مش قادر أفتح المتجر', (j && j.reason) || 'السيرفر مش راد.', true); return; }
       if (j.session) SESSION = j.session;
+      if (j.sid) { SID = j.sid; try { localStorage.setItem('veil_sid', SID); } catch (e) {} }
       if (SESSION && TOKEN && SESSION !== TOKEN) {
         TOKEN = SESSION;
         try { history.replaceState(null, '', location.pathname + '?t=' + SESSION); } catch (e) {}
@@ -4316,6 +4307,6 @@ body{
 })();
 
 </script>
-<!-- build 2026-12-27 18:52 -->
+<!-- build anon 2026-12-27 21:04 -->
 </body>
 </html>
