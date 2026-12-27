@@ -172,6 +172,7 @@ body{
 .toast.bad{border-color:rgba(216,98,76,.55);color:#F0B4A8}
 
 </style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
 <div class="wrap" id="app">
@@ -243,7 +244,7 @@ body{
 (function () {
     var ENDPOINT = 'https://hjjksqjqelmhjnfhdrla.supabase.co/functions/v1/miniapp/api';
 
-  var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  var tg = null;
   var state = null;
   var picked = window.__PRE_PICK__ || null;
   var busy = false;
@@ -507,12 +508,38 @@ body{
     if (retry) $('failRetry').onclick = function () { $('fail').hidden = true; $('boot').hidden = false; boot(); };
   }
 
+  function sdk() { return (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null; }
+
+  function diag() {
+    var a = sdk();
+    var bits = [];
+    bits.push('SDK: ' + (a ? 'موجود' : 'مش محمّل'));
+    if (a) {
+      bits.push('الإصدار: ' + (a.version || '؟'));
+      bits.push('المنصة: ' + (a.platform || '؟'));
+      bits.push('طول التوقيع: ' + ((a.initData || '').length));
+    }
+    bits.push('الرابط: ' + location.host);
+    return bits.join(' · ');
+  }
+
   function boot() {
     if (window.__PREVIEW_STATE__) { state = window.__PREVIEW_STATE__; render(); return; }
-    if (!tg || !tg.initData) {
-      fail('افتح الصفحة من البوت', 'الصفحة دي بتتفتح من زرار جوه محادثة البوت على تيليجرام، ومش بتشتغل من غير ما تيليجرام يتأكد من حسابك.', false);
-      return;
-    }
+    var tries = 0;
+    (function waitInit() {
+      tg = sdk();
+      if (tg && tg.initData) { start(); return; }
+      if (++tries > 12) {
+        fail('افتح الصفحة من زرار البوت',
+          (tg ? 'الصفحة اتفتحت، بس تيليجرام مبعتش توقيع الحساب. اقفلها وافتحها تاني من زرار «افتح صفحة الشراء» جوه محادثة البوت.' : 'الصفحة دي بتتفتح من زرار جوه محادثة البوت على تيليجرام، ومش بتشتغل من غير ما تيليجرام يتأكد من حسابك.')
+          + '\n' + diag(), true);
+        return;
+      }
+      setTimeout(waitInit, 200);
+    })();
+  }
+
+  function start() {
     try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0E1013'); tg.setBackgroundColor && tg.setBackgroundColor('#0E1013'); } catch (e) {}
     call({ init_data: tg.initData, action: 'state' }).then(function (j) {
       if (!j || !j.ok) { fail('مش قادر أتحقق من حسابك', (j && j.reason) || 'تيليجرام مبعتش توقيع صالح.', true); return; }
